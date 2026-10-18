@@ -13,6 +13,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -152,28 +156,27 @@ class MaterialServiceTest {
     }
 
     @Test
-    void findAll_DeveRetornarLista_QuandoExistemMateriais() {
-        // Arrange
-        List<Material> materiais = List.of(material);
-        when(materialRepository.findAll()).thenReturn(materiais);
+    void findAll_DeveRetornarPaginaDeDtos_QuandoExistemMaterials() {
+        Pageable pageable = PageRequest.of(1, 5);
+        when(materialRepository.findAll(pageable)).thenReturn(new PageImpl<>(List.of(material), pageable, 11));
 
-        // Act
-        List<Material> resultado = materialService.findAll();
+        Page<MaterialDTO> resultado = materialService.findAll(pageable);
 
-        // Assert
-        assertNotNull(resultado);
-        assertEquals(1, resultado.size());
-        verify(materialRepository, times(1)).findAll();
+        assertEquals(1, resultado.getNumber());
+        assertEquals(5, resultado.getSize());
+        assertEquals(11, resultado.getTotalElements());
+        assertEquals(material.getId(), resultado.getContent().getFirst().id());
+        assertEquals(material.getNome(), resultado.getContent().getFirst().nome());
+        verify(materialRepository).findAll(pageable);
     }
 
     @Test
-    void findAll_DeveLancarExcecao_QuandoListaVazia() {
-        // Arrange
-        when(materialRepository.findAll()).thenReturn(new ArrayList<>());
+    void findAll_DeveLancarExcecao_QuandoPaginaVazia() {
+        Pageable pageable = PageRequest.of(0, 5);
+        when(materialRepository.findAll(pageable)).thenReturn(Page.empty(pageable));
 
-        // Act & Assert
-        assertThrows(ResourceNotFoundException.class, () -> materialService.findAll());
-        verify(materialRepository, times(1)).findAll();
+        assertThrows(ResourceNotFoundException.class, () -> materialService.findAll(pageable));
+        verify(materialRepository).findAll(pageable);
     }
 
     @Test
