@@ -21,6 +21,9 @@ public class NotificacaoService {
     @Autowired
     private EmpresaRepository empresaRepository;
 
+    @Autowired
+    private DashboardCacheInvalidator dashboardCacheInvalidator;
+
     public List<Notificacao> findAll() {
         List<Notificacao> lista = notificacaoRepository.findAll();
 
@@ -36,8 +39,9 @@ public class NotificacaoService {
     }
 
     public void removerNotificacao(Integer id) {
-        notificacaoRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Notificação não encontrada com id: " + id));
+        Notificacao notificacao = notificacaoRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Notificação não encontrada com id: " + id));
         notificacaoRepository.deleteById(id);
+        dashboardCacheInvalidator.invalidate(notificacao.getEmpresa().getId());
     }
 
     @Transactional
@@ -50,12 +54,15 @@ public class NotificacaoService {
         notificacao.setMensagem(notificacaoEdit.getMensagem());
         notificacao.setDtEnvio(notificacaoEdit.getDtEnvio());
 
-        return notificacaoRepository.save(notificacao);
+        Notificacao notificacaoSalva = notificacaoRepository.save(notificacao);
+        dashboardCacheInvalidator.invalidate(empresa.getId());
+        return notificacaoSalva;
     }
 
     @Transactional
     public Notificacao atualizarNotificacao(Integer id, Notificacao notificacaoEdit) {
         Notificacao notificacao = notificacaoRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Notificação não encontrada com id: " + id));
+        Integer empresaAnteriorId = notificacao.getEmpresa().getId();
         Empresa empresa = empresaRepository.findById(notificacaoEdit.getEmpresa().getId()).orElseThrow(() -> new ResourceNotFoundException("Empresa não encontrada com id: " + notificacaoEdit.getEmpresa().getId()));
 
         notificacao.setEmpresa(empresa);
@@ -63,12 +70,16 @@ public class NotificacaoService {
         notificacao.setMensagem(notificacaoEdit.getMensagem());
         notificacao.setDtEnvio(notificacaoEdit.getDtEnvio());
 
-        return notificacaoRepository.save(notificacao);
+        Notificacao notificacaoSalva = notificacaoRepository.save(notificacao);
+        dashboardCacheInvalidator.invalidate(empresaAnteriorId);
+        if (!empresaAnteriorId.equals(empresa.getId())) {
+            dashboardCacheInvalidator.invalidate(empresa.getId());
+        }
+        return notificacaoSalva;
     }
 
     public List<Notificacao> buscarNotificacoesAEnviar() {
         return notificacaoRepository.findNotificacoesAEnviar();
     }
 }
-
 

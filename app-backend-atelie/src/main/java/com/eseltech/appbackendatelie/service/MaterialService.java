@@ -29,6 +29,9 @@ public class MaterialService {
     @Autowired
     private NotificacaoService notificacaoService;
 
+    @Autowired
+    private DashboardCacheInvalidator dashboardCacheInvalidator;
+
     public Page<MaterialDTO> findAll(@PageableDefault(size = 5, page = 0) Pageable pageable) {
         Page<Material> lista = materialRepository.findAll(pageable);
 
@@ -56,8 +59,9 @@ public class MaterialService {
     }
 
     public void removerMaterial(Integer id) {
-        materialRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Material não encontrado com id: " + id));
+        Material material = materialRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Material não encontrado com id: " + id));
         materialRepository.deleteById(id);
+        dashboardCacheInvalidator.invalidate(material.getEmpresa().getId());
     }
 
     @Transactional
@@ -72,12 +76,15 @@ public class MaterialService {
         material.setQtdEstoque(dto.qtdEstoque());
         material.setPreco(dto.preco());
 
-        return materialRepository.save(material);
+        Material materialSalvo = materialRepository.save(material);
+        dashboardCacheInvalidator.invalidate(empresa.getId());
+        return materialSalvo;
     }
 
     @Transactional
     public Material atualizarMaterial(Integer id, MaterialDTO dto) {
         Material material = materialRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Material não encontrado com id: " + id));
+        Integer empresaAnteriorId = material.getEmpresa().getId();
         Empresa empresa = empresaRepository.findById(dto.empresaId()).orElseThrow(() -> new ResourceNotFoundException("Empresa não encontrada com id: " + dto.empresaId()));
 
         material.setNome(dto.nome());
@@ -87,7 +94,12 @@ public class MaterialService {
         material.setQtdEstoque(dto.qtdEstoque());
         material.setPreco(dto.preco());
 
-        return materialRepository.save(material);
+        Material materialSalvo = materialRepository.save(material);
+        dashboardCacheInvalidator.invalidate(empresaAnteriorId);
+        if (!empresaAnteriorId.equals(empresa.getId())) {
+            dashboardCacheInvalidator.invalidate(empresa.getId());
+        }
+        return materialSalvo;
     }
 
     @Transactional
@@ -127,6 +139,7 @@ public class MaterialService {
 
             material.setQtdEstoque(novoEstoque);
             materialRepository.save(material);
+            dashboardCacheInvalidator.invalidate(material.getEmpresa().getId());
         });
     }
 }

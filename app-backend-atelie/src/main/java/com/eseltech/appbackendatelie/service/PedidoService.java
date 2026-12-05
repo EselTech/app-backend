@@ -32,6 +32,9 @@ public class PedidoService {
     @Autowired
     private MaterialService materialService;
 
+    @Autowired
+    private DashboardCacheInvalidator dashboardCacheInvalidator;
+
     public List<Pedido> findAll() {
         List<Pedido> lista = pedidoRepository.findAll();
 
@@ -47,8 +50,9 @@ public class PedidoService {
     }
 
     public void removerPedido(Integer id) {
-        pedidoRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Pedido não encontrado com id: " + id));
+        Pedido pedido = pedidoRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Pedido não encontrado com id: " + id));
         pedidoRepository.deleteById(id);
+        dashboardCacheInvalidator.invalidate(pedido.getEmpresa().getId());
     }
 
     @Transactional
@@ -71,7 +75,9 @@ public class PedidoService {
 
 
 
-        return pedidoRepository.save(pedido);
+        Pedido pedidoSalvo = pedidoRepository.save(pedido);
+        dashboardCacheInvalidator.invalidate(empresa.getId());
+        return pedidoSalvo;
     }
 
     private void processarProdutos(PedidoDTO dto, Pedido pedido) {
@@ -91,6 +97,7 @@ public class PedidoService {
     @Transactional
     public Pedido atualizarPedido(Integer id, PedidoDTO dto) {
         Pedido pedido = pedidoRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Pedido não encontrado com id: " + id));
+        Integer empresaAnteriorId = pedido.getEmpresa().getId();
         Empresa empresa = empresaRepository.findById(dto.empresaId()).orElseThrow(() -> new ResourceNotFoundException("Empresa não encontrada com id: " + dto.empresaId()));
 
         pedido.setEmpresa(empresa);
@@ -106,7 +113,12 @@ public class PedidoService {
             processarProdutos(dto, pedido);
         }
 
-        return pedidoRepository.save(pedido);
+        Pedido pedidoSalvo = pedidoRepository.save(pedido);
+        dashboardCacheInvalidator.invalidate(empresaAnteriorId);
+        if (!empresaAnteriorId.equals(empresa.getId())) {
+            dashboardCacheInvalidator.invalidate(empresa.getId());
+        }
+        return pedidoSalvo;
     }
 
     public Pedido atualizarStatusPedido(Integer id, String status) {
@@ -115,8 +127,9 @@ public class PedidoService {
 
         pedido.setStatus(status);
 
-        return pedidoRepository.save(pedido);
+        Pedido pedidoSalvo = pedidoRepository.save(pedido);
+        dashboardCacheInvalidator.invalidate(pedido.getEmpresa().getId());
+        return pedidoSalvo;
     }
 }
-
 

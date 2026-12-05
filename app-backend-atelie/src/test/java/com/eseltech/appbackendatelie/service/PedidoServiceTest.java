@@ -38,6 +38,9 @@ class PedidoServiceTest {
     @Mock
     private ProdutoRepository produtoRepository;
 
+    @Mock
+    private DashboardCacheInvalidator dashboardCacheInvalidator;
+
     @InjectMocks
     private PedidoService pedidoService;
 
@@ -110,6 +113,7 @@ class PedidoServiceTest {
         assertNotNull(resultado.getListaProdutos());
         assertTrue(resultado.getListaProdutos().isEmpty());
         verify(pedidoRepository, times(1)).save(any(Pedido.class));
+        verify(dashboardCacheInvalidator).invalidate(empresa.getId());
     }
 
     @Test
@@ -293,6 +297,7 @@ class PedidoServiceTest {
         assertEquals(1, resultado.getListaProdutos().size());
         verify(pedidoRepository, times(1)).findById(1);
         verify(pedidoRepository, times(1)).save(any(Pedido.class));
+        verify(dashboardCacheInvalidator).invalidate(empresa.getId());
     }
 
     @Test
@@ -355,8 +360,6 @@ class PedidoServiceTest {
         verify(pedidoRepository, never()).save(any(Pedido.class));
     }
 }
-
-
 
 
 

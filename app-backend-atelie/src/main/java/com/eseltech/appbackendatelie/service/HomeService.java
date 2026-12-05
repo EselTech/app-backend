@@ -8,6 +8,7 @@ import com.eseltech.appbackendatelie.repository.PedidoRepository;
 import com.eseltech.appbackendatelie.repository.ProdutoRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -28,6 +29,7 @@ public class HomeService {
     private MaterialRepository materialRepository;
 
     @Operation(summary = "Obter dados consolidados da Home", description = "Busca as métricas financeiras, gráfico de status e receita anual")
+    @Cacheable(cacheNames = DashboardCacheInvalidator.HOME_CACHE, key = "#empresaId")
     public HomeResponseDTO getHomeData(Integer empresaId) {
 
         // 1. KPIs

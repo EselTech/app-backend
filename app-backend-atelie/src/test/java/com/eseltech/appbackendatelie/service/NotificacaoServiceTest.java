@@ -30,6 +30,9 @@ class NotificacaoServiceTest {
     @Mock
     private EmpresaRepository empresaRepository;
 
+    @Mock
+    private DashboardCacheInvalidator dashboardCacheInvalidator;
+
     @InjectMocks
     private NotificacaoService notificacaoService;
 
@@ -152,6 +155,7 @@ class NotificacaoServiceTest {
         assertNotNull(resultado);
         verify(empresaRepository, times(1)).findById(1);
         verify(notificacaoRepository, times(1)).save(any(Notificacao.class));
+        verify(dashboardCacheInvalidator).invalidate(empresa.getId());
     }
 
     @Test
@@ -257,6 +261,4 @@ class NotificacaoServiceTest {
         verify(notificacaoRepository, times(1)).findNotificacoesAEnviar();
     }
 }
-
-
 

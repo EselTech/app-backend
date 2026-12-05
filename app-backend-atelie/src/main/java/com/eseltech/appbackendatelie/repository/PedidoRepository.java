@@ -22,10 +22,28 @@ public interface PedidoRepository extends JpaRepository<Pedido, Integer> {
                COALESCE(vendas_mes_atual.total, 0) AS vendas_mes_atual, 
                CASE WHEN COALESCE(vendas_mes_anterior.total, 0) = 0 AND COALESCE(vendas_mes_atual.total, 0) > 0 THEN 100.00 
                     WHEN COALESCE(vendas_mes_anterior.total, 0) = 0 THEN 0.00 
-                    ELSE ROUND(((vendas_mes_atual.total - vendas_mes_anterior.total) / vendas_mes_anterior.total) * 100, 2) END AS taxa_crescimento_percentual 
+                    ELSE ROUND(((COALESCE(vendas_mes_atual.total, 0) - COALESCE(vendas_mes_anterior.total, 0)) / COALESCE(vendas_mes_anterior.total, 0)) * 100, 2) END AS taxa_crescimento_percentual
         FROM produto p 
-        LEFT JOIN (SELECT pp.produto_id, SUM(pp.qtd_produto) AS total FROM produtos_pedido pp JOIN pedido ped ON pp.pedido_id = ped.id WHERE ped.empresa_id = :empresaId AND ped.prazo >= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 2 MONTH), '%Y-%m-01') AND ped.prazo < DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 1 MONTH), '%Y-%m-01') GROUP BY pp.produto_id) AS vendas_mes_anterior ON p.id = vendas_mes_anterior.produto_id 
-        LEFT JOIN (SELECT pp.produto_id, SUM(pp.qtd_produto) AS total FROM produtos_pedido pp JOIN pedido ped ON pp.pedido_id = ped.id WHERE ped.empresa_id = :empresaId AND ped.prazo >= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 1 MONTH), '%Y-%m-01') AND ped.prazo < DATE_FORMAT(CURDATE(), '%Y-%m-01') + INTERVAL 1 MONTH GROUP BY pp.produto_id) AS vendas_mes_atual ON p.id = vendas_mes_atual.produto_id 
+        LEFT JOIN (
+            SELECT pp.produto_id, SUM(pp.qtd_produto) AS total
+            FROM produtos_pedido pp
+            JOIN pedido ped ON pp.pedido_id = ped.id
+            WHERE ped.empresa_id = :empresaId
+              AND ped.status = 'shipped'
+              AND ped.prazo >= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 1 MONTH), '%Y-%m-01')
+              AND ped.prazo < DATE_FORMAT(CURDATE(), '%Y-%m-01')
+            GROUP BY pp.produto_id
+        ) AS vendas_mes_anterior ON p.id = vendas_mes_anterior.produto_id
+        LEFT JOIN (
+            SELECT pp.produto_id, SUM(pp.qtd_produto) AS total
+            FROM produtos_pedido pp
+            JOIN pedido ped ON pp.pedido_id = ped.id
+            WHERE ped.empresa_id = :empresaId
+              AND ped.status = 'shipped'
+              AND ped.prazo >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
+              AND ped.prazo < DATE_FORMAT(DATE_ADD(CURDATE(), INTERVAL 1 MONTH), '%Y-%m-01')
+            GROUP BY pp.produto_id
+        ) AS vendas_mes_atual ON p.id = vendas_mes_atual.produto_id
         WHERE p.empresa_id = :empresaId 
           AND (vendas_mes_anterior.total IS NOT NULL OR vendas_mes_atual.total IS NOT NULL) 
         ORDER BY taxa_crescimento_percentual DESC LIMIT 10
@@ -38,7 +56,7 @@ public interface PedidoRepository extends JpaRepository<Pedido, Integer> {
     WHERE p.empresa_id = :empresaId 
       AND p.status = 'shipped' 
       AND p.prazo >= DATE_FORMAT(CURDATE(), '%Y-%m-01') 
-      AND p.prazo <= DATE_FORMAT(CURDATE(), '%Y-%m-01') + INTERVAL 1 MONTH
+      AND p.prazo < DATE_FORMAT(DATE_ADD(CURDATE(), INTERVAL 1 MONTH), '%Y-%m-01')
 """, nativeQuery = true)
     BigDecimal somarReceitaMesAtual(@Param("empresaId") Integer empresaId);
 
@@ -48,22 +66,31 @@ public interface PedidoRepository extends JpaRepository<Pedido, Integer> {
     JOIN pedido ped ON pp.pedido_id = ped.id
     JOIN produto p ON pp.produto_id = p.id
     WHERE ped.empresa_id = :empresaId
-      AND ped.status IN ('shipped', 'ongoing', 'late')
+      AND ped.status = 'shipped'
       AND ped.prazo >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
-      AND ped.prazo < DATE_FORMAT(CURDATE(), '%Y-%m-01') + INTERVAL 1 MONTH
+      AND ped.prazo < DATE_FORMAT(DATE_ADD(CURDATE(), INTERVAL 1 MONTH), '%Y-%m-01')
 """, nativeQuery = true)
     BigDecimal somarDespesasMesAtual(@Param("empresaId") Integer empresaId);
 
     @Query(value = """
-    SELECT 
-        (COALESCE(SUM(ped.valor), 0) - COALESCE(SUM(pp.qtd_produto * p.custo), 0)) AS lucro
-    FROM pedido ped
-    LEFT JOIN produtos_pedido pp ON ped.id = pp.pedido_id
-    LEFT JOIN produto p ON pp.produto_id = p.id
-    WHERE ped.empresa_id = :empresaId
-      AND ped.status IN ('shipped', 'ongoing', 'late')
-      AND ped.prazo >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
-      AND ped.prazo < DATE_FORMAT(CURDATE(), '%Y-%m-01') + INTERVAL 1 MONTH
+    SELECT
+        COALESCE((
+            SELECT SUM(ped.valor)
+            FROM pedido ped
+            WHERE ped.empresa_id = :empresaId
+              AND ped.status = 'shipped'
+              AND ped.prazo >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
+              AND ped.prazo < DATE_FORMAT(DATE_ADD(CURDATE(), INTERVAL 1 MONTH), '%Y-%m-01')
+        ), 0) - COALESCE((
+            SELECT SUM(pp.qtd_produto * p.custo)
+            FROM produtos_pedido pp
+            JOIN pedido ped ON pp.pedido_id = ped.id
+            JOIN produto p ON pp.produto_id = p.id
+            WHERE ped.empresa_id = :empresaId
+              AND ped.status = 'shipped'
+              AND ped.prazo >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
+              AND ped.prazo < DATE_FORMAT(DATE_ADD(CURDATE(), INTERVAL 1 MONTH), '%Y-%m-01')
+        ), 0) AS lucro
 """, nativeQuery = true)
     BigDecimal somarLucroMesAtual(@Param("empresaId") Integer empresaId);
 
@@ -73,7 +100,7 @@ public interface PedidoRepository extends JpaRepository<Pedido, Integer> {
     WHERE p.empresa_id = :empresaId 
       AND p.status IN ('ongoing', 'open', 'late')
       AND p.prazo > CURDATE()
-      AND p.prazo < DATE_FORMAT(CURDATE(), '%Y-%m-01') + INTERVAL 1 MONTH
+      AND p.prazo < DATE_FORMAT(DATE_ADD(CURDATE(), INTERVAL 1 MONTH), '%Y-%m-01')
 """, nativeQuery = true)
     BigDecimal somarValorAReceberMesAtual(@Param("empresaId") Integer empresaId);
 
@@ -84,7 +111,7 @@ public interface PedidoRepository extends JpaRepository<Pedido, Integer> {
     FROM pedido
     WHERE empresa_id = :empresaId
       AND prazo >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
-      AND prazo < DATE_FORMAT(CURDATE(), '%Y-%m-01') + INTERVAL 1 MONTH
+      AND prazo < DATE_FORMAT(DATE_ADD(CURDATE(), INTERVAL 1 MONTH), '%Y-%m-01')
     GROUP BY status
 """, nativeQuery = true)
     List<PedidoPorStatusDTO> contarPedidosPorStatus(@Param("empresaId") Integer empresaId);

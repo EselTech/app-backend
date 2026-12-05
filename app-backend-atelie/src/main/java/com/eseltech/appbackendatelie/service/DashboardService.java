@@ -5,6 +5,7 @@ import com.eseltech.appbackendatelie.repository.MaterialRepository;
 import com.eseltech.appbackendatelie.repository.PedidoRepository;
 import com.eseltech.appbackendatelie.repository.ProdutoRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -24,6 +25,7 @@ public class DashboardService {
     @Autowired
     private PedidoRepository pedidoRepository;
 
+    @Cacheable(cacheNames = DashboardCacheInvalidator.ANALYTICS_CACHE, key = "#empresaId")
     public DashboardResponseDTO montarDashboard(Integer empresaId) {
 
         // 1. Materiais (Apenas os KPIs de alertas)

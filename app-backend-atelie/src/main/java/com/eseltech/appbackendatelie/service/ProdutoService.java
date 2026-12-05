@@ -46,6 +46,9 @@ public class ProdutoService {
     @Autowired
     private TwilioService twilioService;
 
+    @Autowired
+    private DashboardCacheInvalidator dashboardCacheInvalidator;
+
 
     public Page<ProdutoDTO> findAll(Pageable pageable) {
         Page<Produto> lista = produtoRepository.findAll(pageable);
@@ -81,6 +84,7 @@ public class ProdutoService {
         Produto produto = produtoRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Produto não encontrado com id: " + id));
 
         produtoRepository.deleteById(id);
+        dashboardCacheInvalidator.invalidate(produto.getEmpresa().getId());
     }
 
     @Transactional
@@ -104,7 +108,9 @@ public class ProdutoService {
 
         twilioService.sendMessage("Novo produto criado: " + produto.getNome() + " - Preço: " + produto.getPreco());
 
-        return produtoRepository.save(produto);
+        Produto produtoSalvo = produtoRepository.save(produto);
+        dashboardCacheInvalidator.invalidate(empresa.getId());
+        return produtoSalvo;
     }
 
     private ValoresCalculados calcularPrecificacao(BigDecimal custoMateriais, BigDecimal custoMaoDeObra, BigDecimal margemLucroPercentual) {
@@ -180,7 +186,9 @@ public class ProdutoService {
         produto.setPreco(preco);
         produto.setListaMateriais(new ArrayList<>());
 
-        return produtoRepository.save(produto);
+        Produto produtoSalvo = produtoRepository.save(produto);
+        dashboardCacheInvalidator.invalidate(empresaId);
+        return produtoSalvo;
     }
 
     @Transactional
@@ -204,6 +212,7 @@ public class ProdutoService {
         produto.setListaMateriais(new ArrayList<>());
 
         Produto produtoSalvo = produtoRepository.save(produto);
+        dashboardCacheInvalidator.invalidate(empresaId);
         logger.info("Produto salvo - ID: {}, Preço: {}, Custo: {}", 
                    produtoSalvo.getId(), produtoSalvo.getPreco(), produtoSalvo.getCusto());
 
@@ -213,6 +222,7 @@ public class ProdutoService {
     @Transactional
     public Produto atualizarProduto(Integer id, ProdutoDTO dto) {
         Produto produto = produtoRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Produto não encontrado com id: " + id));
+        Integer empresaAnteriorId = produto.getEmpresa().getId();
         Empresa empresa = empresaRepository.findById(dto.empresaId()).orElseThrow(() -> new ResourceNotFoundException("Empresa não encontrada com id: " + dto.empresaId()));
 
         produto.setNome(dto.nome());
@@ -229,7 +239,12 @@ public class ProdutoService {
         produto.setCusto(valores.custoTotalComImpostos());
         produto.setPreco(valores.precoSugeridoDeVenda());
 
-        return produtoRepository.save(produto);
+        Produto produtoSalvo = produtoRepository.save(produto);
+        dashboardCacheInvalidator.invalidate(empresaAnteriorId);
+        if (!empresaAnteriorId.equals(empresa.getId())) {
+            dashboardCacheInvalidator.invalidate(empresa.getId());
+        }
+        return produtoSalvo;
     }
 
     public BigDecimal obterCustoMaoDeObra(List<MaterialProduto> listaMateriais) {

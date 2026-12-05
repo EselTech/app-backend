@@ -50,6 +50,9 @@ class ProdutoServiceTest {
     @Mock
     private TwilioService twilioService;
 
+    @Mock
+    private DashboardCacheInvalidator dashboardCacheInvalidator;
+
     @InjectMocks
     private ProdutoService produtoService;
 
@@ -141,6 +144,7 @@ class ProdutoServiceTest {
 
         verify(produtoRepository, times(1)).save(any(Produto.class));
         verify(twilioService, times(1)).sendMessage(anyString());
+        verify(dashboardCacheInvalidator).invalidate(empresa.getId());
     }
 
     @Test
@@ -405,4 +409,3 @@ class ProdutoServiceTest {
         verify(produtoRepository, times(1)).save(any(Produto.class));
     }
 }
-

@@ -36,6 +36,9 @@ class MaterialServiceTest {
     @Mock
     private EmpresaRepository empresaRepository;
 
+    @Mock
+    private DashboardCacheInvalidator dashboardCacheInvalidator;
+
     @InjectMocks
     private MaterialService materialService;
 
@@ -93,6 +96,7 @@ class MaterialServiceTest {
         assertEquals(new BigDecimal("75.00"), resultado.getPreco());
         assertEquals(empresa, resultado.getEmpresa());
         verify(materialRepository, times(1)).save(any(Material.class));
+        verify(dashboardCacheInvalidator).invalidate(empresa.getId());
     }
 
     @Test
@@ -310,8 +314,6 @@ class MaterialServiceTest {
         assertEquals(new BigDecimal("5000.75"), resultado.getPreco());
     }
 }
-
-
 
 
 
