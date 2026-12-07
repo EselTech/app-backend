@@ -73,8 +73,6 @@ public class PedidoService {
             processarProdutos(dto, pedido);
         }
 
-
-
         Pedido pedidoSalvo = pedidoRepository.save(pedido);
         dashboardCacheInvalidator.invalidate(empresa.getId());
         return pedidoSalvo;
